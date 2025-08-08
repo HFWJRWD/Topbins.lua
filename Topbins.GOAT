@@ -1,0 +1,105 @@
+--// Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+--// Player
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+
+--// Ball Detection
+local function getBall()
+    local ballsFolder = workspace:FindFirstChild("Balls")
+    if not ballsFolder then return nil end
+
+    for _, ball in ipairs(ballsFolder:GetChildren()) do
+        if ball:IsA("BasePart") and ball.Size == Vector3.new(2.5, 2.5, 2.5) then
+            return ball
+        end
+    end
+    return nil
+end
+
+--// Goal Positions
+local bluePositions = {
+    ["Top Right"] = Vector3.new(11.5070744, -131.375961, -375.045929),
+    ["Top Left"] = Vector3.new(-18.1795177, -131.728317, -379.341553),
+}
+
+local redPositions = {
+    ["Top Left"] = Vector3.new(11.7491274, -131.568069, 380.199768),
+    ["Top Right"] = Vector3.new(-18.6238499, -132.449249, 380.416382),
+}
+
+--// Target Position Based on Team
+local function getTargetPosition()
+    local teamName = player.Team and player.Team.Name
+    local positions = (teamName == "Home") and redPositions or bluePositions
+    local side = math.random(1, 2) == 1 and "Top Left" or "Top Right"
+    return positions[side]
+end
+
+--// Shoot Logic
+local function shootToTopBins(power)
+    local ball = getBall()
+    if not ball then warn("Ball not found!") return end
+
+    local target = getTargetPosition()
+    local direction = (target - ball.Position).Unit
+
+    -- Remove old BodyVelocity
+    local old = ball:FindFirstChild("AutoTopBins")
+    if old then old:Destroy() end
+
+    -- Apply BodyVelocity
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "AutoTopBins"
+    bv.MaxForce = Vector3.new(1,1,1) * 1e5
+    bv.Velocity = direction * power
+    bv.P = 1250
+    bv.Parent = ball
+
+    task.delay(1.25, function()
+        if bv and bv.Parent then
+            bv:Destroy()
+        end
+    end)
+end
+
+--// GUI (Rayfield)
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Window = Rayfield:CreateWindow({
+    Name = "Top Bins Auto Shot",
+    LoadingTitle = "Top Bins Mode",
+    ConfigurationSaving = {
+       Enabled = false
+    }
+})
+
+local MainTab = Window:CreateTab("Main", 4483362458)
+
+-- Default power
+local selectedPower = 135
+
+MainTab:CreateSlider({
+    Name = "Shot Power",
+    Range = {105, 275},
+    Increment = 1,
+    Suffix = "Power",
+    CurrentValue = selectedPower,
+    Callback = function(value)
+        selectedPower = value
+        -- Optionally update player's stat (if it exists)
+        local tempStats = player:FindFirstChild("TempStats")
+        if tempStats and tempStats:FindFirstChild("Power") then
+            tempStats.Power.Value = value
+        end
+    end,
+})
+
+MainTab:CreateButton({
+    Name = "Shoot Top Bins",
+    Callback = function()
+        shootToTopBins(selectedPower)
+    end,
+})
